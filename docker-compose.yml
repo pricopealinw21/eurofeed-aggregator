@@ -1,0 +1,48 @@
+services:
+
+  db:
+    image: postgres:15-alpine
+    container_name: eurofeed-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB:       ${POSTGRES_DB:-eurofeed}
+    volumes:
+      - eurofeed_postgres:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"   # 5433 ca să nu conflicte cu ai-task-manager
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-eurofeed}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - eurofeed-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: eurofeed-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-password}@db:5432/${POSTGRES_DB:-eurofeed}
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./backend:/app
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - eurofeed-net
+
+volumes:
+  eurofeed_postgres:
+    driver: local
+
+networks:
+  eurofeed-net:
+    driver: bridge
